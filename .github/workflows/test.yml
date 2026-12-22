@@ -12,7 +12,7 @@ jobs:
   compose:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: shellcheck setup.sh smoke-test.sh
       - run: ./setup.sh
       - run: docker compose up -d --wait
@@ -22,5 +22,5 @@ jobs:
   manifests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: kubectl kustomize kubernetes/
