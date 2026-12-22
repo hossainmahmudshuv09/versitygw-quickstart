@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3
+  labels:
+    app.kubernetes.io/name: s3
+spec:
+  # One copy owns the volume, so the old pod stops before a new one starts.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: s3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: s3
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: folders
+          image: ghcr.io/versity/versitygw:v1.12.0
+          command: ["mkdir", "-p", "/data/objects", "/data/accounts"]
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources: &small
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: gateway
+          image: ghcr.io/versity/versitygw:v1.12.0
+          env:
+            - name: ROOT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: s3-root
+                  key: access-key
+            - name: ROOT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: s3-root
+                  key: secret-key
+            - name: VGW_BACKEND
+              value: posix
+            - name: VGW_BACKEND_ARG
+              value: /data/objects
+            - name: VGW_IAM_DIR
+              value: /data/accounts
+            - name: VGW_PORT
+              value: ":7070"
+            - name: VGW_HEALTH
+              value: /_/health
+          ports:
+            - name: s3
+              containerPort: 7070
+          readinessProbe:
+            httpGet:
+              path: /_/health
+              port: s3
+          livenessProbe:
+            httpGet:
+              path: /_/health
+              port: s3
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          securityContext: *locked
+          resources: *small
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: s3-data
+        - name: tmp
+          emptyDir: {}

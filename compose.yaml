@@ -1,0 +1,30 @@
+services:
+  s3:
+    image: ghcr.io/versity/versitygw:${S3_IMAGE_TAG:-v1.12.0}
+    user: "${S3_UID:?run ./setup.sh first}:${S3_GID:?run ./setup.sh first}"
+    restart: unless-stopped
+    environment:
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY:?run ./setup.sh first}
+      ROOT_SECRET_KEY: ${S3_SECRET_KEY:?run ./setup.sh first}
+      VGW_BACKEND: posix
+      VGW_BACKEND_ARG: /data/objects
+      VGW_IAM_DIR: /data/accounts
+      VGW_PORT: ":7070"
+      VGW_HEALTH: /_/health
+    ports:
+      - "${S3_BIND:-127.0.0.1}:${S3_PORT:-7070}:7070"
+    volumes:
+      - ./data/objects:/data/objects
+      - ./data/accounts:/data/accounts
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/_/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
